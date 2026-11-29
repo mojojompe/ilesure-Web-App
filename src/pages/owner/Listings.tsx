@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { PlusSignIcon, Search01Icon, PencilEdit01Icon as Edit, Delete02Icon as Trash2, ViewIcon as Eye, FavouriteIcon, Location01Icon as MapPin, Home01Icon, CheckmarkBadge02Icon as CheckCircle, Loading02Icon, Alert01Icon } from '@hugeicons/react';
+import { PlusSignIcon, Share01Icon, Search01Icon, PencilEdit01Icon as Edit, Delete02Icon as Trash2, ViewIcon as Eye, FavouriteIcon, Location01Icon as MapPin, Home01Icon, CheckmarkBadge02Icon as CheckCircle, Loading02Icon, Alert01Icon } from '@hugeicons/react';
 import { AppLayout } from '../../components/layout/AppLayout';
 import { ClayCard } from '../../components/ui/ClayCard';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -11,6 +11,8 @@ import { shortletPriceLines, type ShortletRateLike } from '../../lib/shortletPri
 import { propertyTypes } from '../../constants/listingVocabulary';
 import { formatCurrency } from '../../utils/format';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { useAuth } from '../../api/authContext';
+import { RENTER_APP_URL } from '../../api/config';
 
 /** 'pending_approval' -> 'Pending approval'. */
 const statusLabel = (status?: string): string =>
@@ -534,6 +536,7 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
   const [listings, setListings] = useState<OwnerListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const { user } = useAuth();
 
   const [viewing, setViewing] = useState<OwnerListing | null>(null);
   const [editing, setEditing] = useState<OwnerListing | null>(null);
@@ -552,6 +555,30 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  /**
+   * One link to all of this agent's live listings and nobody else's, to post on WhatsApp,
+   * Instagram and so on. It opens their page in the renter app, viewable without an account.
+   */
+  const shareMyListings = async () => {
+    const id = user?.id || (user as any)?._id;
+    if (!id) return;
+    const url = `${RENTER_APP_URL}/a/${id}`;
+    try {
+      if (typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+        try {
+          await navigator.share({ title: 'My listings on iléSure', url });
+          return;
+        } catch (err: any) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      await navigator.clipboard.writeText(url);
+      showToast('Link copied. Paste it anywhere to share all your listings.', 'success');
+    } catch {
+      window.prompt('Copy this link to share all your listings:', url);
+    }
   };
 
   const fetchListings = async () => {
@@ -658,6 +685,9 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
             <option value="all">All Types</option>
             {propertyTypes.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
+          <Button variant="secondary" onClick={shareMyListings} className="whitespace-nowrap h-11 shrink-0" title="Copy one link to all your live listings">
+            <Share01Icon className="w-4 h-4 mr-1.5" /> Share my listings
+          </Button>
           <Button variant="primary" onClick={() => navigate(`/${role}/create-listing`)} className="whitespace-nowrap h-11 shrink-0">
             <PlusSignIcon className="w-4 h-4 mr-1.5" /> Add Listing
           </Button>

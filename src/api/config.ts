@@ -14,4 +14,10 @@ export const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || '
  */
 export const MARKETING_URL = import.meta.env.VITE_MARKETING_URL || 'https://ilesure.com';
 
+/**
+ * The renter app. An agent's public link to all their listings lives there (`/a/<id>`), and
+ * pasting it into WhatsApp or Instagram shows a preview card.
+ */
+export const RENTER_APP_URL = (import.meta.env.VITE_RENTER_APP_URL || 'https://users.ilesure.com').replace(/\/+$/, '');
+
 export default API_BASE_URL;
