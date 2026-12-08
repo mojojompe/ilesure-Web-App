@@ -186,3 +186,33 @@ describe('small helpers', () => {
     expect(describeSubmitError(undefined)).toBe('Failed to create listing');
   });
 });
+
+describe('available units', () => {
+  it('defaults to one unit and sends it with a new listing', () => {
+    expect(initialFormData.totalUnits).toBe('1');
+    expect(buildListingPayload(complete).totalUnits).toBe(1);
+  });
+
+  it('sends the number of units the lister entered', () => {
+    expect(buildListingPayload({ ...complete, totalUnits: '5' }).totalUnits).toBe(5);
+  });
+
+  it('treats a draft saved before the field existed as a single unit', () => {
+    const oldDraft = { ...complete } as Partial<ListingFormData>;
+    delete oldDraft.totalUnits;
+    expect(validateStep('property', oldDraft as ListingFormData)).toBeNull();
+    expect(buildListingPayload(oldDraft as ListingFormData).totalUnits).toBe(1);
+  });
+
+  it('refuses zero, fractions and more than 50 units', () => {
+    expect(validateStep('property', { ...complete, totalUnits: '0' })).toBe('Available units must be at least 1.');
+    expect(validateStep('property', { ...complete, totalUnits: '2.5' })).toBe('Available units must be at least 1.');
+    expect(validateStep('property', { ...complete, totalUnits: '51' })).toBe('A listing can cover at most 50 units.');
+  });
+
+  it('does not ask for or send units on a shortlet', () => {
+    const shortlet: ListingFormData = { ...complete, propertyType: 'shortlet', totalUnits: '0' };
+    expect(validateStep('property', shortlet)).toBeNull();
+    expect(buildListingPayload(shortlet)).not.toHaveProperty('totalUnits');
+  });
+});

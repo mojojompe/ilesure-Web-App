@@ -118,7 +118,12 @@ export interface OwnerApi {
   updateListing(id: string, payload: ListingPayload): Promise<OwnerResult<OwnerListing | null>>;
   archiveListing(id: string): Promise<OwnerResult<OwnerListing | null>>;
   restoreListing(id: string): Promise<OwnerResult<OwnerListing | null>>;
-  markListingRented(id: string, reason?: MarkRentedReason): Promise<OwnerResult<{ listing: OwnerListing | null; pointsAwarded: number }>>;
+  /**
+   * `units` is for a listing that covers several apartments: that many are taken out of stock
+   * and the listing stays live while any remain (`unitsRemaining` says how many). Without it,
+   * or when the last units go, the whole listing is archived.
+   */
+  markListingRented(id: string, reason?: MarkRentedReason, units?: number): Promise<OwnerResult<{ listing: OwnerListing | null; pointsAwarded: number; unitsRemaining: number | null }>>;
   /** Soft delete (moves to archive) unless `permanent`. */
   deleteListing(id: string, permanent?: boolean): Promise<OwnerResult<{ permanent: boolean }>>;
   uploadListingImages(listingId: string, files: File[]): Promise<OwnerResult<string[]>>;
@@ -323,11 +328,15 @@ export function createOwnerApi(role: OwnerRole, http: OwnerHttp = apiClient): Ow
       return call('Failed to restore listing', () => http.put(`${ep.listings}/${id}/restore`), listingOrNull);
     },
 
-    markListingRented(id, reason = 'rented_off_platform') {
+    markListingRented(id, reason = 'rented_off_platform', units) {
       return call(
         'Failed to mark listing as rented',
-        () => http.put(`${ep.listings}/${id}/mark-rented`, { reason }),
-        (body) => ({ listing: listingOrNull(body), pointsAwarded: Number(body?.pointsAwarded) || 0 })
+        () => http.put(`${ep.listings}/${id}/mark-rented`, units ? { reason, units } : { reason }),
+        (body) => ({
+          listing: listingOrNull(body),
+          pointsAwarded: Number(body?.pointsAwarded) || 0,
+          unitsRemaining: typeof body?.unitsRemaining === 'number' ? body.unitsRemaining : null,
+        })
       );
     },
 

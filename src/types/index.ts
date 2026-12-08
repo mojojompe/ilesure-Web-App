@@ -290,6 +290,10 @@ export interface Listing {
   power: PowerSource;
   water: WaterSource;
   maxOccupants: number;
+  /** Identical apartments this listing covers. Absent on older data means 1. */
+  totalUnits?: number;
+  /** How many of those are still free. Absent means all of them. */
+  availableUnits?: number;
   genderRestriction: GenderRestriction;
   status: ListingStatus;
   images: string[];

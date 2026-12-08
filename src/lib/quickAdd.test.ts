@@ -26,6 +26,13 @@ describe('cardsFromMessage', () => {
     expect(cards[0].guessed).not.toContain('city');
   });
 
+  it('carries the unit count from the post into the listing, not only its description', () => {
+    expect(cards[0].form.totalUnits).toBe('5');
+    expect(cards[1].form.totalUnits).toBe('1');
+    expect(buildListingPayload(cards[0].form).totalUnits).toBe(5);
+    expect(cards[0].form.description).toContain('5 units');
+  });
+
   it('builds a payload the backend accepts', () => {
     const payload = buildListingPayload(cards[0].form);
     expect(payload).toMatchObject({

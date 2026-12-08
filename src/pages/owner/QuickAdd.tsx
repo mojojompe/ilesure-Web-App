@@ -26,6 +26,7 @@ import {
   MIN_PHOTOS,
   ALLOWED_PHOTO_TYPES,
   MAX_PHOTO_SIZE_BYTES,
+  MAX_LISTING_UNITS,
   type ListingFormData,
 } from "../../lib/listingWizard";
 import { compressImage } from "../../lib/imageCompress";
@@ -921,6 +922,24 @@ function DraftCard({
             guessed={g("gender")}
           />
         </div>
+        {form.propertyType !== "shortlet" && (
+          <label className="block">
+            <span className={labelClass}>Available units</span>
+            <input
+              type="number"
+              min="1"
+              max={MAX_LISTING_UNITS}
+              step="1"
+              inputMode="numeric"
+              value={form.totalUnits ?? "1"}
+              onChange={(e) => setField("totalUnits", e.target.value)}
+              className="clay-input w-full sm:w-32"
+            />
+            <span className="mt-1 block text-[11px] text-text-tertiary">
+              How many of this apartment are available. Leave at 1 for a single apartment.
+            </span>
+          </label>
+        )}
       </div>
 
       <details>

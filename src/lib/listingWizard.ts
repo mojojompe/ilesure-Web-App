@@ -36,6 +36,19 @@ export interface ShortletRateForm {
   price: string;
 }
 
+/** Most apartments one listing may cover. Matches the server's limit. */
+export const MAX_LISTING_UNITS = 50;
+
+/**
+ * Units typed into the form, as a number. A draft saved before this field existed has none,
+ * which means a single apartment.
+ */
+export function formUnits(form: { totalUnits?: string }): number {
+  const raw = form.totalUnits;
+  if (raw === undefined || raw === null || String(raw).trim() === '') return 1;
+  return Number(raw);
+}
+
 export interface ListingFormData {
   title: string;
   description: string;
@@ -62,6 +75,11 @@ export interface ListingFormData {
   maxStay: string;
   maxStayUnit: StayUnit;
   maxOccupants: string;
+  /**
+   * How many identical apartments this listing covers (a block of self-cons). '1' for a single
+   * apartment. Not used for shortlets, which are booked by date.
+   */
+  totalUnits: string;
   gender: GenderRestriction;
   furnishing: Furnishing;
   power: PowerSource;
@@ -109,6 +127,7 @@ export const initialFormData: ListingFormData = {
   maxStay: '',
   maxStayUnit: 'month',
   maxOccupants: '1',
+  totalUnits: '1',
   gender: 'any',
   furnishing: 'unfurnished',
   power: 'constant',
@@ -175,6 +194,11 @@ export function validateStep(key: StepKey, form: ListingFormData): string | null
     case 'property': {
       const occupants = num(form.maxOccupants);
       if (!Number.isFinite(occupants) || occupants < 1) return 'Maximum occupants must be at least 1.';
+      if (form.propertyType !== 'shortlet') {
+        const units = formUnits(form);
+        if (!Number.isInteger(units) || units < 1) return 'Available units must be at least 1.';
+        if (units > MAX_LISTING_UNITS) return `A listing can cover at most ${MAX_LISTING_UNITS} units.`;
+      }
       return null;
     }
     case 'pricing': {
@@ -282,6 +306,8 @@ export function buildListingPayload(form: ListingFormData, extras: PayloadExtras
     areaCluster: form.area,
     distanceBucket: form.distanceFromSchool,
     maxOccupants: Number(form.maxOccupants),
+    // A new listing starts with every unit available; the server fills that in from the total.
+    ...(form.propertyType !== 'shortlet' ? { totalUnits: formUnits(form) } : {}),
     genderRestriction: form.gender,
     furnishing: form.furnishing,
     power: form.power,

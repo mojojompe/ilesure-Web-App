@@ -22,7 +22,9 @@ import {
   MAX_MEDIA,
   MIN_PHOTOS,
   MAX_VIDEOS,
+  MAX_LISTING_UNITS,
   countPhotos,
+  formUnits,
   isVideoFile,
   type ListingFormData,
   type StayUnit,
@@ -189,6 +191,27 @@ function PropertyStep({ w }: { w: ListingWizard }) {
         <label className={labelClass}>Max Occupants</label>
         <input type="number" value={form.maxOccupants} onChange={e => setField('maxOccupants', e.target.value)} placeholder="1" className="clay-input w-full" />
       </div>
+      {form.propertyType !== 'shortlet' && (
+        <div>
+          <label className={labelClass}>
+            Available Units
+            <InfoTip title="Available Units">
+              For a building with several identical apartments listed together, enter how many are available. Renters will see, for example, "3 units available". Leave it at 1 for a single apartment.
+            </InfoTip>
+          </label>
+          <input
+            type="number"
+            min="1"
+            max={MAX_LISTING_UNITS}
+            step="1"
+            inputMode="numeric"
+            value={form.totalUnits ?? '1'}
+            onChange={e => setField('totalUnits', e.target.value)}
+            placeholder="1"
+            className="clay-input w-full"
+          />
+        </div>
+      )}
       <div>
         <label className={labelClass}>Gender Preference</label>
         <OptionGrid options={genderOptions} value={form.gender} onChange={v => setField('gender', v)} columns={3} />
@@ -642,6 +665,9 @@ function ReviewStep({ w }: { w: ListingWizard }) {
           <ReviewRow label="Location"><span className="font-medium text-right max-w-[60%]">{[form.address, form.area, form.city].filter(Boolean).join(', ')}</span></ReviewRow>
           <ReviewRow label="Landmark"><span className="font-medium text-right max-w-[60%]">{form.landmark || '-'}</span></ReviewRow>
           <ReviewRow label="Occupants"><span className="font-medium">{form.maxOccupants}</span></ReviewRow>
+          {form.propertyType !== 'shortlet' && formUnits(form) > 1 && (
+            <ReviewRow label="Available Units"><span className="font-medium">{formUnits(form)}</span></ReviewRow>
+          )}
           <ReviewRow label="Gender"><span className="font-medium">{labelFor(GENDER_LABELS, form.gender)}</span></ReviewRow>
           <ReviewRow label="Power"><span className="font-medium">{labelFor(POWER_LABELS, form.power)}</span></ReviewRow>
           {form.additionalNotes && (

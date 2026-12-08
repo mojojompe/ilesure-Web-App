@@ -8,6 +8,8 @@ import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { ownerApi, type OwnerRole, type OwnerListing, type MarkRentedReason } from '../../api/owner';
 import { shortletPriceLines, type ShortletRateLike } from '../../lib/shortletPrices';
+import { unitsOf } from '../../lib/listingUnits';
+import { MAX_LISTING_UNITS } from '../../lib/listingWizard';
 import { propertyTypes } from '../../constants/listingVocabulary';
 import { formatCurrency } from '../../utils/format';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -53,6 +55,9 @@ interface EditForm {
   power: string;
   water: string;
   maxOccupants: string;
+  /** Identical apartments this listing covers, and how many are still free. */
+  totalUnits: string;
+  availableUnits: string;
   amenities: string[];
   petsAllowed: boolean;
   smokingAllowed: boolean;
@@ -85,6 +90,8 @@ function toEditForm(listing: OwnerListing): EditForm {
     power: listing.power || 'gen_dependent',
     water: listing.water || 'borehole',
     maxOccupants: String(listing.maxOccupants || 1),
+    totalUnits: String(unitsOf(listing).total),
+    availableUnits: String(unitsOf(listing).available),
     amenities: Array.isArray(listing.amenities) ? [...listing.amenities] : [],
     petsAllowed: Boolean(listing.petsAllowed),
     smokingAllowed: Boolean(listing.smokingAllowed),
@@ -159,6 +166,13 @@ function toUpdatePayload(form: EditForm, original: OwnerListing) {
     power: form.power,
     water: form.water,
     maxOccupants: Number(form.maxOccupants) || 1,
+    // Shortlets are booked by date, so they carry no unit count.
+    ...(!isShortlet
+      ? {
+          totalUnits: Math.max(1, Math.floor(Number(form.totalUnits)) || 1),
+          availableUnits: Math.max(0, Math.floor(Number(form.availableUnits)) || 0),
+        }
+      : {}),
     amenities: form.amenities,
     petsAllowed: form.petsAllowed,
     smokingAllowed: form.smokingAllowed,
@@ -305,6 +319,9 @@ function ListingDetails({ listing, onClose, onEdit }: { listing: OwnerListing; o
           <Spec label="Power Supply" capitalize>{(listing.power || 'constant').replace(/_/g, ' ')}</Spec>
           <Spec label="Water Supply" capitalize>{(listing.water || 'borehole').replace(/_/g, ' ')}</Spec>
           <Spec label="Max Occupants">{listing.maxOccupants || 1} person{(listing.maxOccupants || 1) > 1 ? 's' : ''}</Spec>
+          {unitsOf(listing).total > 1 && (
+            <Spec label="Units">{unitsOf(listing).available} of {unitsOf(listing).total} available</Spec>
+          )}
           {listing.cautionFee !== undefined && Number(listing.cautionFee) > 0 && <Spec label="Caution Fee">{formatCurrency(Number(listing.cautionFee))}</Spec>}
           {listing.agencyFee !== undefined && Number(listing.agencyFee) > 0 && <Spec label="Agency Fee">{formatCurrency(Number(listing.agencyFee))}</Spec>}
           {(listing as any).tenancyAgreementFee !== undefined && Number((listing as any).tenancyAgreementFee) > 0 && (
@@ -497,6 +514,24 @@ function EditListingFields({ form, setForm }: { form: EditForm; setForm: (form: 
         </div>
       </div>
 
+      {form.propertyType !== 'shortlet' && (
+        <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className={label}>Total Units</label>
+              <input type="number" min="1" max={MAX_LISTING_UNITS} step="1" inputMode="numeric" {...field('totalUnits')} className="clay-input w-full" />
+            </div>
+            <div>
+              <label className={label}>Still Available</label>
+              <input type="number" min="0" max={MAX_LISTING_UNITS} step="1" inputMode="numeric" {...field('availableUnits')} className="clay-input w-full" />
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs text-text-tertiary">
+            For a building with several identical apartments. Renters see how many are still available. Leave both at 1 for a single apartment.
+          </p>
+        </div>
+      )}
+
       <div>
         <label className="block text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">Amenities</label>
         <div className="flex flex-wrap gap-2">
@@ -544,6 +579,8 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
   const [savingEdit, setSavingEdit] = useState(false);
   const [rentedTarget, setRentedTarget] = useState<OwnerListing | null>(null);
   const [rentedReason, setRentedReason] = useState<MarkRentedReason>('rented_off_platform');
+  /** For a multi-unit listing: how many units were rented this time. */
+  const [rentedUnits, setRentedUnits] = useState(1);
   const [markingRented, setMarkingRented] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<OwnerListing | null>(null);
   const [deletingPermanently, setDeletingPermanently] = useState(false);
@@ -631,21 +668,40 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
     } else if (!editForm.rentAnnual || Number(editForm.rentAnnual) <= 0) {
       return showToast('A valid annual rent is required', 'error');
     }
+    if (editForm.propertyType !== 'shortlet') {
+      const total = Number(editForm.totalUnits);
+      const available = Number(editForm.availableUnits);
+      if (!Number.isInteger(total) || total < 1 || total > MAX_LISTING_UNITS) {
+        return showToast(`Total units must be a whole number from 1 to ${MAX_LISTING_UNITS}`, 'error');
+      }
+      if (!Number.isInteger(available) || available < 0 || available > total) {
+        return showToast('Still available must be a whole number from 0 up to the total units', 'error');
+      }
+    }
     setSavingEdit(true);
     const ok = await act(() => api.updateListing(editing._id, toUpdatePayload(editForm, editing)), 'Listing updated successfully!');
     if (ok) setEditing(null);
     setSavingEdit(false);
   };
 
+  // A multi-unit listing asks how many were rented; it only delists when the last unit goes.
+  const rentedAvailable = rentedTarget ? unitsOf(rentedTarget).available : 1;
+  const rentedIsMultiUnit = rentedAvailable > 1;
+  const rentedTakesLast = !rentedIsMultiUnit || rentedUnits >= rentedAvailable;
+
   const handleConfirmMarkRented = async () => {
     if (!rentedTarget) return;
     setMarkingRented(true);
-    const result = await api.markListingRented(rentedTarget._id, rentedReason);
+    const multiUnit = unitsOf(rentedTarget).available > 1;
+    const result = await api.markListingRented(rentedTarget._id, rentedReason, multiUnit ? rentedUnits : undefined);
     if (result.success) {
+      const remaining = result.data.unitsRemaining;
       showToast(
-        result.data.pointsAwarded
-          ? `Listing marked as rented! 1 listing slot freed up (+${result.data.pointsAwarded} reward points earned).`
-          : 'Listing marked as rented and slot released!',
+        remaining && remaining > 0
+          ? `${rentedUnits} unit${rentedUnits === 1 ? '' : 's'} marked as rented. ${remaining} still available, so the listing stays live.`
+          : result.data.pointsAwarded
+            ? `Listing marked as rented! 1 listing slot freed up (+${result.data.pointsAwarded} reward points earned).`
+            : 'Listing marked as rented and slot released!',
         'success'
       );
       setRentedTarget(null);
@@ -747,6 +803,13 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
                       )}
                     </div>
                     <p className="text-sm text-text-secondary line-clamp-2 mb-3">{listing.description}</p>
+                    {unitsOf(listing).total > 1 && (
+                      <p className="mb-3">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-pill bg-mustard-pale border border-mustard-border text-xs font-semibold text-burnt-brown-dark">
+                          {unitsOf(listing).available} of {unitsOf(listing).total} units available
+                        </span>
+                      </p>
+                    )}
                     <div className="flex items-center gap-4 text-xs text-text-tertiary">
                       <span className="flex items-center gap-1"><Eye className="w-3 h-3" /> {listing.views || listing.interestCount || 0}</span>
                       <span className="flex items-center gap-1"><FavouriteIcon className="w-3 h-3" /> {listing.saves || 0}</span>
@@ -762,7 +825,7 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
                         <Button
                           variant="primary"
                           size="sm"
-                          onClick={() => { setRentedTarget(listing); setRentedReason('rented_off_platform'); }}
+                          onClick={() => { setRentedTarget(listing); setRentedReason('rented_off_platform'); setRentedUnits(1); }}
                           className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs px-2.5 py-1.5 rounded-clay-sm flex items-center gap-1 shadow-sm transition-all"
                           title="Quick Delist: Mark as Rented to free up listing slot"
                         >
@@ -836,9 +899,60 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
 
       <Modal isOpen={!!rentedTarget} onClose={() => !markingRented && setRentedTarget(null)} title="Mark Property as Rented / Taken" size="md">
         <div className="space-y-4">
-          <p className="text-sm text-text-secondary">
-            Taking down <strong className="text-text-primary">"{rentedTarget?.title}"</strong> immediately removes it from public search and frees up <strong>1 active listing slot</strong> on your plan. All photos and details remain saved safely in your Archive.
-          </p>
+          {rentedIsMultiUnit ? (
+            <div className="space-y-3">
+              <p className="text-sm text-text-secondary">
+                <strong className="text-text-primary">"{rentedTarget?.title}"</strong> has <strong>{rentedAvailable} units</strong> still available. Tell us how many were rented.
+              </p>
+              <div>
+                <label htmlFor="rented-units" className="block text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">Units rented</label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="One unit fewer"
+                    onClick={() => setRentedUnits((n) => Math.max(1, n - 1))}
+                    disabled={rentedUnits <= 1}
+                    className="w-11 h-11 rounded-clay-sm border border-clay-border bg-white text-lg font-semibold text-text-primary hover:bg-clay-border-light disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <input
+                    id="rented-units"
+                    type="number"
+                    min={1}
+                    max={rentedAvailable}
+                    step={1}
+                    inputMode="numeric"
+                    value={rentedUnits}
+                    onChange={(e) => {
+                      const n = Math.floor(Number(e.target.value));
+                      setRentedUnits(Number.isFinite(n) ? Math.min(Math.max(n, 1), rentedAvailable) : 1);
+                    }}
+                    className="clay-input w-20 text-center"
+                  />
+                  <button
+                    type="button"
+                    aria-label="One unit more"
+                    onClick={() => setRentedUnits((n) => Math.min(rentedAvailable, n + 1))}
+                    disabled={rentedUnits >= rentedAvailable}
+                    className="w-11 h-11 rounded-clay-sm border border-clay-border bg-white text-lg font-semibold text-text-primary hover:bg-clay-border-light disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                  <span className="text-sm text-text-tertiary">of {rentedAvailable}</span>
+                </div>
+              </div>
+              <p className="text-sm text-text-secondary">
+                {rentedTakesLast
+                  ? <>That is every remaining unit, so the listing will be removed from public search and moved to your Archive, freeing up <strong>1 active listing slot</strong>.</>
+                  : <>The listing <strong>stays live</strong> with {rentedAvailable - rentedUnits} unit{rentedAvailable - rentedUnits === 1 ? '' : 's'} available.</>}
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-text-secondary">
+              Taking down <strong className="text-text-primary">"{rentedTarget?.title}"</strong> immediately removes it from public search and frees up <strong>1 active listing slot</strong> on your plan. All photos and details remain saved safely in your Archive.
+            </p>
+          )}
           <div>
             <label className="block text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">Where was this property rented?</label>
             <div className="space-y-2">
@@ -863,14 +977,16 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
               ))}
             </div>
           </div>
-          <div className="p-3 bg-mustard-pale/40 border border-mustard/30 rounded-clay-sm text-xs text-text-secondary flex items-center gap-2">
-            <span className="text-base">🎁</span>
-            <span>You will earn <strong>+25 reward points</strong> for promptly updating this listing!</span>
-          </div>
+          {rentedTakesLast && (
+            <div className="p-3 bg-mustard-pale/40 border border-mustard/30 rounded-clay-sm text-xs text-text-secondary flex items-center gap-2">
+              <span className="text-base">🎁</span>
+              <span>You will earn <strong>+25 reward points</strong> for promptly updating this listing!</span>
+            </div>
+          )}
           <div className="flex gap-2 pt-2">
             <Button variant="secondary" className="flex-1" onClick={() => setRentedTarget(null)} disabled={markingRented}>Cancel</Button>
             <Button variant="primary" className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleConfirmMarkRented} loading={markingRented}>
-              Confirm & Delist
+              {rentedTakesLast ? 'Confirm & Delist' : `Mark ${rentedUnits} unit${rentedUnits === 1 ? '' : 's'} rented`}
             </Button>
           </div>
         </div>
