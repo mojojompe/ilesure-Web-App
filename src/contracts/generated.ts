@@ -74,6 +74,9 @@ export const ERROR_CODES = [
   'INVALID_UPLOAD',
   'UPLOAD_ERROR',
   'RATE_LIMITED',
+  // public website (ilesure.com) reviews
+  'REVIEW_ALREADY_PENDING',
+  'LINK_EXPIRED',
   'SERVER_ERROR',
   'INTERNAL_ERROR',
   'BAD_GATEWAY',
@@ -519,6 +522,8 @@ export const ADMIN_RESOURCES = [
   'audit',
   'bookings',
   'companies',
+  // Public website content: testimonials, video stories, blog, press, careers.
+  'content',
   'emails',
   'listings',
   'notifications',
@@ -569,6 +574,7 @@ export const ADMIN_ACTION_PERMISSIONS = {
   'settings.manage': 'write:settings',
   'waitlist.manage': 'write:waitlist',
   'support.reply': 'write:support',
+  'content.manage': 'write:content',
 } as const satisfies Record<string, AdminPermission>;
 export type AdminAction = keyof typeof ADMIN_ACTION_PERMISSIONS;
 
