@@ -74,7 +74,8 @@ export function OwnerChatsPage({ role }: { role: OwnerRole }) {
 
   return (
     <AppLayout role={role} title="Chats" subtitle="Messages from clients">
-      <div className="clay-card overflow-hidden h-[calc(100vh-10rem)]">
+      {/* Height leaves room for the header and the Chats | Inquiries switch above (Messages page). */}
+      <div className="clay-card overflow-hidden h-[calc(100vh-14rem)] min-h-[420px]">
         <div className="flex h-full">
           <div className={clsx('w-full md:w-80 border-r border-clay-border flex flex-col', selectedChat ? 'hidden md:flex' : 'flex')}>
             <div className="p-4 border-b border-clay-border">

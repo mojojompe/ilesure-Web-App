@@ -16,6 +16,7 @@ import type {
 } from "../contracts/generated";
 import {
   initialFormData,
+  MAX_LISTING_UNITS,
   validateForSubmit,
   validateMedia,
   type ListingFormData,
@@ -117,6 +118,8 @@ export function cardsFromMessage(
       ...initialFormData,
       title: suggestTitle(unit, parsed.area, parsed.landmark),
       description: countLine + parsed.description,
+      // "5 units of self con" in the post becomes the listing's unit count, not only a line of text.
+      totalUnits: unit.count && unit.count > 1 && unit.propertyType !== 'shortlet' ? String(Math.min(unit.count, MAX_LISTING_UNITS)) : '1',
       propertyType: unit.propertyType,
       annualRent: !isShortlet && rent ? String(rent) : "",
       // The price is per whatever the post said ("per week" is a weekly tier, not nightly).

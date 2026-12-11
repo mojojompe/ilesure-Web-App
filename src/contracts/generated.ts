@@ -668,6 +668,10 @@ export interface ListingResponse {
   water: WaterSource;
   maxOccupants: number;
   currentOccupants: number;
+  /** Identical apartments this listing covers. Absent on older data means 1. */
+  totalUnits?: number;
+  /** How many of those are still free. Absent means all of them. */
+  availableUnits?: number;
   genderRestriction: GenderRestriction;
   status: ListingStatus;
   images: string[];
@@ -675,6 +679,7 @@ export interface ListingResponse {
   amenities?: Array<Amenity | (string & {})>;
   cautionFee?: number;
   agencyFee?: number;
+  tenancyAgreementFee?: number;
   /** Yearly service charge, collected with the move-in payment on long lets (not shortlets). */
   serviceCharge?: number;
   /** One-off viewing fee, paid on its own before the inspection (never part of the move-in total). */
@@ -770,6 +775,7 @@ export interface BookingSummaryResponse {
   rentAmount: number;
   cautionFee: number;
   agencyFee: number;
+  tenancyAgreementFee?: number;
   /** Yearly service charge, included in `subtotal` and `total`. 0 on shortlets. */
   serviceCharge: number;
   /**

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './api/authContext';
 import { LoginPage } from './pages/Login';
 import { GoogleCallbackPage } from './pages/GoogleCallback';
@@ -31,12 +31,10 @@ import { CompanySettingsPage } from './pages/company/Settings';
 import { RoommateProfilePage } from './pages/roommate/Profile';
 import { RoommateMatchesPage } from './pages/roommate/Matches';
 import { OwnerListingsPage } from './pages/owner/Listings';
-import { OwnerCreateListingPage } from './pages/owner/CreateListing';
-import { OwnerQuickAddPage } from './pages/owner/QuickAdd';
+import { OwnerAddListingPage } from './pages/owner/AddListing';
 import { OwnerBookingsPage } from './pages/owner/Bookings';
-import { OwnerChatsPage } from './pages/owner/Chats';
-import { OwnerInquiriesPage } from './pages/owner/Inquiries';
-import { OwnerArchivedPage } from './pages/owner/Archived';
+import { OwnerMessagesPage } from './pages/owner/Messages';
+import { PORTAL_REDIRECTS, redirectTarget, type PortalRole } from './navigation/navConfig';
 import { AgentSupportPage } from './pages/agent/Support';
 import { CompanySupportPage } from './pages/company/Support';
 import { NotFound } from './pages/NotFound';
@@ -72,6 +70,11 @@ function ProtectedRoute({ children, role, excludeRole }: { children: React.React
   }
 
   return <>{children}</>;
+}
+
+function PortalRedirect({ portal, to }: { portal: PortalRole; to: string }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={redirectTarget(portal, to, search, hash)} replace />;
 }
 
 function VerificationRoute() {
@@ -135,19 +138,9 @@ function AppRoutes() {
           <OwnerListingsPage role="agent" />
         </ProtectedRoute>
       } />
-      <Route path="/agent/archived" element={
-        <ProtectedRoute role="agent">
-          <OwnerArchivedPage role="agent" />
-        </ProtectedRoute>
-      } />
       <Route path="/agent/create-listing" element={
         <ProtectedRoute role="agent">
-          <OwnerCreateListingPage role="agent" />
-        </ProtectedRoute>
-      } />
-      <Route path="/agent/quick-add" element={
-        <ProtectedRoute role="agent">
-          <OwnerQuickAddPage role="agent" />
+          <OwnerAddListingPage role="agent" />
         </ProtectedRoute>
       } />
       <Route path="/agent/bookings" element={
@@ -157,12 +150,7 @@ function AppRoutes() {
       } />
       <Route path="/agent/chats" element={
         <ProtectedRoute role="agent">
-          <OwnerChatsPage role="agent" />
-        </ProtectedRoute>
-      } />
-      <Route path="/agent/inquiries" element={
-        <ProtectedRoute role="agent">
-          <OwnerInquiriesPage role="agent" />
+          <OwnerMessagesPage role="agent" />
         </ProtectedRoute>
       } />
       <Route path="/agent/payments" element={
@@ -208,17 +196,7 @@ function AppRoutes() {
       } />
       <Route path="/company/create-listing" element={
         <ProtectedRoute role="company">
-          <OwnerCreateListingPage role="company" />
-        </ProtectedRoute>
-      } />
-      <Route path="/company/quick-add" element={
-        <ProtectedRoute role="company">
-          <OwnerQuickAddPage role="company" />
-        </ProtectedRoute>
-      } />
-      <Route path="/company/archived" element={
-        <ProtectedRoute role="company">
-          <OwnerArchivedPage role="company" />
+          <OwnerAddListingPage role="company" />
         </ProtectedRoute>
       } />
       <Route path="/company/agents" element={
@@ -233,12 +211,7 @@ function AppRoutes() {
       } />
       <Route path="/company/chats" element={
         <ProtectedRoute role="company">
-          <OwnerChatsPage role="company" />
-        </ProtectedRoute>
-      } />
-      <Route path="/company/inquiries" element={
-        <ProtectedRoute role="company">
-          <OwnerInquiriesPage role="company" />
+          <OwnerMessagesPage role="company" />
         </ProtectedRoute>
       } />
       <Route path="/company/payments" element={
@@ -288,6 +261,13 @@ function AppRoutes() {
         </ProtectedRoute>
       } />
 
+      {/* Removed sidebar links: their old addresses (bookmarks, sent emails) land on the
+          page that replaced them, keeping the query string. */}
+      {(['agent', 'company'] as const).flatMap((portal) =>
+        PORTAL_REDIRECTS.map((r) => (
+          <Route key={`${portal}-${r.from}`} path={`/${portal}/${r.from}`} element={<PortalRedirect portal={portal} to={r.to} />} />
+        )),
+      )}
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

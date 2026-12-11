@@ -8,6 +8,9 @@ import { EmptyState } from '../../components/ui/EmptyState';
 
 export function AgentStorePage() {
   const { user } = useAuth();
+  // Mounted at /agent/store and /company/store: the frame (sidebar links, Settings) must
+  // follow the signed-in account, not assume an agent.
+  const layoutRole = user?.role === 'company' ? 'company' : 'agent';
   const [storeData, setStoreData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [buying, setBuying] = useState<string | null>(null);
@@ -61,7 +64,7 @@ export function AgentStorePage() {
 
   if (loading) {
     return (
-      <AppLayout role="agent" title="Reward Store">
+      <AppLayout role={layoutRole} title="Reward Store">
         <div className="p-6 space-y-6 max-w-7xl mx-auto animate-pulse">
           <div className="h-8 w-1/4 bg-gray-200 rounded"></div>
           <div className="h-32 bg-gray-200 rounded-xl"></div>
@@ -76,7 +79,7 @@ export function AgentStorePage() {
   }
 
   return (
-    <AppLayout role="agent" title="Reward Store">
+    <AppLayout role={layoutRole} title="Reward Store">
       <div className="p-6 space-y-6 max-w-7xl mx-auto relative">
         {/* Toast notification overlay */}
         {toast && (
