@@ -29,7 +29,8 @@ const PAGE_COPY: Record<OwnerRole, { title: string; subtitle: string }> = {
 
 // 'fully_booked' is the real status value; the tab used to send 'occupied', which is in
 // no enum, so the Occupied tab was always empty.
-type ListingFilter = 'all' | 'active' | 'fully_booked' | 'archived';
+const LISTING_FILTERS = ['all', 'active', 'fully_booked', 'archived'] as const;
+type ListingFilter = (typeof LISTING_FILTERS)[number];
 
 const RENTED_REASONS: { id: MarkRentedReason; label: string; desc: string }[] = [
   { id: 'rented_off_platform', label: 'Rented outside iléSure (Offline client / WhatsApp / Walk-in)', desc: 'Found a tenant directly outside the platform.' },
@@ -563,10 +564,15 @@ function EditListingFields({ form, setForm }: { form: EditForm; setForm: (form: 
 export function OwnerListingsPage({ role }: { role: OwnerRole }) {
   const api = ownerApi(role);
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<ListingFilter>('all');
   const [typeFilter, setTypeFilter] = useState('all');
   // QA-AGT-023: the header search routes here with ?search=<term>.
   const [searchParams] = useSearchParams();
+  // ?status=archived opens the Archived / Inactive view: the old Archived page and the
+  // "go to my archive" email links land here.
+  const [filter, setFilter] = useState<ListingFilter>(() => {
+    const requested = searchParams.get('status');
+    return LISTING_FILTERS.includes(requested as ListingFilter) ? (requested as ListingFilter) : 'all';
+  });
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const [listings, setListings] = useState<OwnerListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -751,7 +757,7 @@ export function OwnerListingsPage({ role }: { role: OwnerRole }) {
       </div>
 
       <div className="flex gap-2 mb-6 overflow-x-auto no-scrollbar pb-1">
-        {(['all', 'active', 'fully_booked', 'archived'] as const).map(f => (
+        {LISTING_FILTERS.map(f => (
           <button
             key={f}
             onClick={() => setFilter(f)}

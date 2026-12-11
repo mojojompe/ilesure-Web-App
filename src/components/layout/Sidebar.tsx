@@ -1,15 +1,31 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ComponentType } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ownerApi } from '../../api/owner';
 import { chatApi } from '../../api/chat';
 import { clsx } from 'clsx';
 import {
-  DashboardSquare02Icon, Building04Icon, UserMultiple02Icon, ChartIcon, Settings02Icon, Logout02Icon,
-  CreditCardIcon, TaskDone01Icon, Notification02Icon, BubbleChatIcon, FavouriteIcon, Archive01Icon, PlusSignIcon,
-  ShoppingCart01Icon, HelpCircleIcon, FlashIcon
+  Logout02Icon, DashboardSquare02Icon, Building04Icon, AddSquareIcon, TaskDone01Icon, Message01Icon, UserMultiple02Icon,
+  CreditCardIcon, ChartIcon, Store02Icon, Notification02Icon, HelpCircleIcon, Settings02Icon,
 } from '@hugeicons/react';
 import { useAuth } from '../../api/authContext';
 import type { UserRole } from '../../types';
+import { isActiveItem, portalNav, type NavItem, type NavKey, type PortalRole } from '../../navigation/navConfig';
+
+/** One icon per link. Messages has its own (it used to share Inquiries' and Bookings' look). */
+const NAV_ICONS: Record<NavKey, ComponentType<{ className?: string }>> = {
+  dashboard: DashboardSquare02Icon,
+  listings: Building04Icon,
+  'add-listing': AddSquareIcon,
+  bookings: TaskDone01Icon,
+  messages: Message01Icon,
+  agents: UserMultiple02Icon,
+  payments: CreditCardIcon,
+  analytics: ChartIcon,
+  store: Store02Icon,
+  notifications: Notification02Icon,
+  support: HelpCircleIcon,
+  settings: Settings02Icon,
+};
 
 interface SidebarProps {
   isOpen: boolean;
@@ -19,46 +35,14 @@ interface SidebarProps {
   role: UserRole;
 }
 
-const agentNavItems = [
-  { path: '/agent', label: 'Dashboard', icon: DashboardSquare02Icon, end: true },
-  { path: '/agent/listings', label: 'My Listings', icon: Building04Icon },
-  { path: '/agent/quick-add', label: 'Quick Add', icon: FlashIcon },
-  { path: '/agent/archived', label: 'Archived', icon: Archive01Icon },
-  { path: '/agent/bookings', label: 'Bookings', icon: TaskDone01Icon },
-  { path: '/agent/inquiries', label: 'Inquiries', icon: BubbleChatIcon },
-  { path: '/agent/chats', label: 'Messages', icon: BubbleChatIcon },
-  { path: '/agent/payments', label: 'Payments', icon: CreditCardIcon },
-  { path: '/agent/analytics', label: 'Analytics', icon: ChartIcon },
-  { path: '/agent/store', label: 'Agent Store', icon: ShoppingCart01Icon },
-  { path: '/agent/support', label: 'Help & Support', icon: HelpCircleIcon },
-  { path: '/agent/notifications', label: 'Notifications', icon: Notification02Icon },
-];
-
-const companyNavItems = [
-  { path: '/company', label: 'Dashboard', icon: DashboardSquare02Icon, end: true },
-  { path: '/company/listings', label: 'All Listings', icon: Building04Icon },
-  { path: '/company/quick-add', label: 'Quick Add', icon: FlashIcon },
-  { path: '/company/archived', label: 'Archived', icon: Archive01Icon },
-  { path: '/company/agents', label: 'Agents', icon: UserMultiple02Icon },
-  { path: '/company/bookings', label: 'Bookings', icon: TaskDone01Icon },
-  { path: '/company/inquiries', label: 'Inquiries', icon: BubbleChatIcon },
-  { path: '/company/chats', label: 'Messages', icon: BubbleChatIcon },
-  { path: '/company/payments', label: 'Payments', icon: CreditCardIcon },
-  { path: '/company/analytics', label: 'Analytics', icon: ChartIcon },
-  { path: '/company/store', label: 'Agent Store', icon: ShoppingCart01Icon },
-  { path: '/company/support', label: 'Help & Support', icon: HelpCircleIcon },
-  { path: '/company/notifications', label: 'Notifications', icon: Notification02Icon },
-];
 export function Sidebar({ isOpen, isCollapsed, onToggleCollapse, onClose, role }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { logout, user } = useAuth();
-  const currentUserRole = user?.role || role;
-  const navItems = currentUserRole === 'company' 
-    ? companyNavItems 
-    : (currentUserRole === 'sub_agent' 
-        ? agentNavItems.filter(item => item.label !== 'Payments') 
-        : agentNavItems);
+  const accountRole = user?.role || role;
+  // Which side of the portal: a company admin is on /company, everyone else on /agent.
+  const portal: PortalRole = accountRole === 'company' ? 'company' : 'agent';
+  const nav = portalNav(portal, accountRole);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const handleLogout = () => {
@@ -73,7 +57,7 @@ export function Sidebar({ isOpen, isCollapsed, onToggleCollapse, onClose, role }
   useEffect(() => {
     const fetchCounts = async () => {
       try {
-        const bookingsRes = await ownerApi(role === 'company' ? 'company' : 'agent').getBookings({ status: 'pending' });
+        const bookingsRes = await ownerApi(portal).getBookings({ status: 'pending' });
         if (bookingsRes.success) {
           setPendingBookings(bookingsRes.data.pagination?.totalItems || bookingsRes.data.bookings.length);
         }
@@ -88,7 +72,54 @@ export function Sidebar({ isOpen, isCollapsed, onToggleCollapse, onClose, role }
       }
     };
     fetchCounts();
-  }, [role]);
+  }, [portal]);
+
+  const badgeFor = (item: NavItem) => {
+    if (item.badge === 'bookings' && pendingBookings > 0) {
+      return { count: pendingBookings, cls: 'bg-mustard-light text-burnt-brown-dark', label: `${pendingBookings} pending` };
+    }
+    if (item.badge === 'messages' && unreadMessages > 0) {
+      return { count: unreadMessages, cls: 'bg-status-error text-white', label: `${unreadMessages} unread` };
+    }
+    return null;
+  };
+
+  const renderItem = (item: NavItem) => {
+    const { key, path, label } = item;
+    const Icon = NAV_ICONS[key];
+    const isActive = isActiveItem(item, location.pathname);
+    const badge = badgeFor(item);
+    return (
+      <NavLink
+        key={key}
+        to={path}
+        end={item.end}
+        onClick={onClose}
+        title={isCollapsed ? (badge ? `${label} (${badge.label})` : label) : undefined}
+        aria-label={isCollapsed ? (badge ? `${label}, ${badge.label}` : label) : undefined}
+        className={clsx(
+          'relative flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-clay-sm text-sm font-medium transition-all duration-150 group mx-1',
+          isActive ? 'bg-white/12 text-white nav-active' : 'text-white/65 hover:text-white hover:bg-white/8',
+          isCollapsed && 'justify-center px-0',
+        )}
+      >
+        <Icon className={clsx(
+          'w-5 h-5 flex-shrink-0 transition-transform duration-150',
+          isActive ? 'text-mustard-light' : key === 'settings' ? 'group-hover:rotate-45' : 'group-hover:scale-110',
+        )} />
+        {!isCollapsed && <span className="truncate">{label}</span>}
+        {badge && !isCollapsed && (
+          <span className={clsx('ml-auto text-[10px] font-bold rounded-pill px-2 py-0.5 min-w-[20px] text-center', badge.cls)} aria-label={badge.label}>
+            {badge.count}
+          </span>
+        )}
+        {badge && isCollapsed && (
+          // In the icon rail a dot says "something is waiting"; the number is in the tooltip.
+          <span className={clsx('absolute top-1.5 right-3 w-2.5 h-2.5 rounded-full border-2 border-burnt-brown-dark', badge.cls)} aria-hidden="true" />
+        )}
+      </NavLink>
+    );
+  };
 
   return (
     <>
@@ -118,35 +149,19 @@ export function Sidebar({ isOpen, isCollapsed, onToggleCollapse, onClose, role }
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-          {!isCollapsed && <div className="text-white/30 text-[10px] font-bold uppercase tracking-widest px-3 mb-2">Menu</div>}
-          {navItems.map(({ path, label, icon: Icon, end }) => {
-            const isActive = end ? location.pathname === path : location.pathname.startsWith(path);
-            return (
-              <NavLink
-                key={path}
-                to={path}
-                onClick={onClose}
-                title={isCollapsed ? label : undefined}
-                className={clsx(
-                  'relative flex items-center gap-3 px-3 py-2.5 rounded-clay-sm text-sm font-medium transition-all duration-150 group mx-1',
-                  isActive
-                    ? 'bg-white/12 text-white nav-active'
-                    : 'text-white/65 hover:text-white hover:bg-white/8',
-                  isCollapsed && "justify-center px-0"
-                )}
-              >
-                <Icon className={clsx('w-5 h-5 flex-shrink-0 transition-transform duration-150', isActive ? 'text-mustard-light' : 'group-hover:scale-110')} />
-                {!isCollapsed && <span className="truncate">{label}</span>}
-                {!isCollapsed && label === 'Bookings' && pendingBookings > 0 && (
-                  <span className="ml-auto bg-mustard-light text-burnt-brown-dark text-[10px] font-bold rounded-pill px-2 py-0.5 min-w-[20px] text-center">{pendingBookings}</span>
-                )}
-                {!isCollapsed && label === 'Messages' && unreadMessages > 0 && (
-                  <span className="ml-auto bg-status-error text-white text-[10px] font-bold rounded-pill px-2 py-0.5 min-w-[20px] text-center">{unreadMessages}</span>
-                )}
-              </NavLink>
-            );
-          })}
+        <nav aria-label="Main" className="flex-1 px-3 py-4 overflow-y-auto">
+          <div className="space-y-0.5">{nav.top.map(renderItem)}</div>
+          {nav.groups.map(({ title, items }) => (
+            <div key={title} className="mt-4" role="group" aria-label={title}>
+              {isCollapsed ? (
+                // The icon rail has no room for labels: a thin line separates the groups.
+                <div className="mx-4 mb-2 border-t border-white/10" aria-hidden="true" />
+              ) : (
+                <div className="text-white/30 text-[10px] font-bold uppercase tracking-widest px-3 mb-2">{title}</div>
+              )}
+              <div className="space-y-0.5">{items.map(renderItem)}</div>
+            </div>
+          ))}
         </nav>
 
         <div className="px-3 py-4 border-t border-white/10 space-y-1">
@@ -160,18 +175,7 @@ export function Sidebar({ isOpen, isCollapsed, onToggleCollapse, onClose, role }
               </div>
             </div>
           )}
-          <NavLink
-            to={role === 'company' ? '/company/settings' : '/agent/settings'}
-            onClick={onClose}
-            title={isCollapsed ? 'Settings' : undefined}
-            className={clsx(
-              "flex items-center gap-3 px-3 py-2.5 rounded-clay-sm text-sm font-medium text-white/60 hover:text-white hover:bg-white/8 transition-all duration-150 group",
-              isCollapsed && "justify-center px-0"
-            )}
-          >
-            <Settings02Icon className="w-5 h-5 group-hover:rotate-45 transition-transform duration-300" />
-            {!isCollapsed && "Settings"}
-          </NavLink>
+          <div role="group" aria-label="Account" className="space-y-0.5">{nav.footer.map(renderItem)}</div>
           <div className={clsx(
             "flex items-center gap-3 px-3 py-3 mt-2 rounded-clay-sm bg-white/8",
             isCollapsed && "justify-center px-0"

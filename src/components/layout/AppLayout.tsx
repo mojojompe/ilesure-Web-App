@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { clsx } from 'clsx';
@@ -6,6 +6,8 @@ import { Sidebar } from './Sidebar';
 import { TopHeader } from './TopHeader';
 import { ListerRequirementsBanner } from './ListerRequirementsBanner';
 import { FloatingAIChat } from '../support/FloatingAIChat';
+import { LayoutFrameContext, useLayoutFrame, type LayoutFrame } from './layoutContext';
+import { navKeyFor, readSidebarCollapsed, writeSidebarCollapsed, type NavKey } from '../../navigation/navConfig';
 import type { UserRole } from '../../types';
 
 interface AppLayoutProps {
@@ -16,36 +18,69 @@ interface AppLayoutProps {
   onReload?: () => void;
 }
 
-export function AppLayout({ children, role, title, subtitle, onReload }: AppLayoutProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const location = useLocation();
-  const path = location.pathname.toLowerCase();
+/** The page background, chosen by the sidebar item the page belongs to. */
+const BACKGROUNDS: Partial<Record<NavKey, string>> = {
+  settings: '/bg_settings.png',
+  notifications: '/bg_notification.png',
+  listings: '/bg_listing.png',
+  bookings: '/bg_booking.png',
+  messages: '/bg_chat.png',
+  analytics: '/bg_analytics.png',
+  payments: '/bg_payment.png',
+  agents: '/bg_team.png',
+  support: '/bg_chat.png',
+};
 
-  let bgImage = '/bg_discover.png';
-  if (path.includes('/settings')) {
-    bgImage = '/bg_settings.png';
-  } else if (path.includes('/notifications')) {
-    bgImage = '/bg_notification.png';
-  } else if (path.includes('/profile')) {
-    bgImage = '/bg_profile.png';
-  } else if (path.includes('/listings')) {
-    bgImage = '/bg_listing.png';
-  } else if (path.includes('/archived')) {
-    bgImage = '/bg_document.png';
-  } else if (path.includes('/bookings')) {
-    bgImage = '/bg_booking.png';
-  } else if (path.includes('/chats') || path.includes('/inquiries')) {
-    bgImage = '/bg_chat.png';
-  } else if (path.includes('/analytics')) {
-    bgImage = '/bg_analytics.png';
-  } else if (path.includes('/payment')) {
-    bgImage = '/bg_payment.png';
-  } else if (path.includes('/agents')) {
-    bgImage = '/bg_team.png';
-  } else if (path.includes('/support')) {
-    bgImage = '/bg_chat.png';
-  }
+export function AppLayout(props: AppLayoutProps) {
+  const frame = useLayoutFrame();
+  // Inside a page that already drew the frame: draw only the content, and hand the subtitle up.
+  if (frame) return <EmbeddedLayout frame={frame} subtitle={props.subtitle}>{props.children}</EmbeddedLayout>;
+  return <FullLayout {...props} />;
+}
+
+function EmbeddedLayout({ frame, subtitle, children }: { frame: LayoutFrame; subtitle?: string; children: ReactNode }) {
+  useEffect(() => {
+    frame.setSubtitle(subtitle);
+  }, [frame, subtitle]);
+  return <>{children}</>;
+}
+
+const DESKTOP_QUERY = '(min-width: 768px)';
+
+/** True at desktop widths. The icon-rail sidebar exists only there; the phone drawer is always full width. */
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(() => typeof window === 'undefined' || window.matchMedia(DESKTOP_QUERY).matches);
+  useEffect(() => {
+    const query = window.matchMedia(DESKTOP_QUERY);
+    const update = () => setIsDesktop(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return isDesktop;
+}
+
+function FullLayout({ children, role, title, subtitle, onReload }: AppLayoutProps) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Remembered: every page renders its own AppLayout, so without this the sidebar sprang
+  // open again on each navigation.
+  const [savedCollapsed, setIsCollapsed] = useState(readSidebarCollapsed);
+  const isDesktop = useIsDesktop();
+  const isCollapsed = savedCollapsed && isDesktop;
+  const [innerSubtitle, setInnerSubtitle] = useState<string | undefined>(undefined);
+  const location = useLocation();
+  const frame = useMemo<LayoutFrame>(() => ({ setSubtitle: setInnerSubtitle }), []);
+
+  const toggleCollapsed = () => {
+    // The phone drawer has no icon-rail form: tapping the logo there changes nothing.
+    if (!isDesktop) return;
+    setIsCollapsed((prev) => {
+      writeSidebarCollapsed(!prev);
+      return !prev;
+    });
+  };
+
+  const navKey = navKeyFor(location.pathname.toLowerCase());
+  const bgImage = (navKey && BACKGROUNDS[navKey]) || (location.pathname.includes('/profile') ? '/bg_profile.png' : '/bg_discover.png');
 
   const overlayColor = 'rgba(249, 248, 246, 0.85)';
 
@@ -57,7 +92,7 @@ export function AppLayout({ children, role, title, subtitle, onReload }: AppLayo
       <Sidebar
         isOpen={sidebarOpen}
         isCollapsed={isCollapsed}
-        onToggleCollapse={() => setIsCollapsed(!isCollapsed)}
+        onToggleCollapse={toggleCollapsed}
         onClose={() => setSidebarOpen(false)}
         role={role}
       />
@@ -66,13 +101,13 @@ export function AppLayout({ children, role, title, subtitle, onReload }: AppLayo
         <TopHeader
           onMenuClick={() => setSidebarOpen(true)}
           title={title}
-          subtitle={subtitle}
+          subtitle={innerSubtitle ?? subtitle}
           onReload={onReload}
           isCollapsed={isCollapsed}
         />
         <main className="flex-1 p-4 pt-24 md:px-6 md:pt-[6rem] overflow-x-hidden">
           <ListerRequirementsBanner role={role} />
-          {children}
+          <LayoutFrameContext.Provider value={frame}>{children}</LayoutFrameContext.Provider>
         </main>
       </div>
 
